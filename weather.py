@@ -1,6 +1,18 @@
+import os
+os.environ['MPLBACKEND'] = 'Agg'
+import matplotlib  
+import matplotlib.pyplot as plt  
+import matplotlib.dates as mdates  
 import requests
+import os
 import pandas as pd
 from datetime import date
+
+def generate_dashboard():
+    df = pd.read_csv("daily_log.csv", skipinitialspace=True)
+    df["datetime"] = pd.to_datetime(df["time"])
+    df = df.sort_values("datetime")
+    print(df.columns.tolist())
 
 # My camping location
 LATITUDE = 37.8651
@@ -22,7 +34,7 @@ def get_historical_weather(lat, lon, start_date, end_date):
         "daily": "temperature_2m_max,temperature_2m_min",
         "timezone": "America/Los_Angeles"
     }
-    response = requests.get(url, params=params, timeout=30)
+    response = requests.get(url, params=params, timeout=120)
     return response.json()
 
 def get_forecast(lat, lon):
@@ -34,7 +46,18 @@ def get_forecast(lat, lon):
         "timezone": "America/Los_Angeles",
         "forecast_days": 7
     }
-    response = requests.get(url, params=params, timeout=30)
+    response = requests.get(url, params=params, timeout=120)
+    return response.json()
+
+def get_current_weather(lat, lon):
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "temperature_2m",
+        "timezone": "America/Los_Angeles"
+    }
+    response = requests.get(url, params=params, timeout=120)
     return response.json()
 
 today = date.today()
@@ -71,7 +94,37 @@ forecast_df = pd.DataFrame({
     "max_temp": forecast_data["daily"]["temperature_2m_max"],
     "min_temp": forecast_data["daily"]["temperature_2m_min"]
 })
+# Save to CSV
+historical_df.to_csv("historical_weather.csv", index=False)
+forecast_df.to_csv("forecast_weather.csv", index=False)
+print("\nData saved to CSV files.")
 
+# Get the current temperature and time
+current_data = get_current_weather(LATITUDE, LONGITUDE)
+current_temp = current_data["current"]["temperature_2m"]
+temp_c = current_temp
+temp_f = round(temp_c * 9/5 + 32, 1)
+current_time = current_data["current"]["time"]
+
+temp_c = current_temp
+temp_f = round(temp_c * 9/5 + 32, 1)
+# Append the current reading to the log
+log_df = pd.DataFrame({
+    "date": [str(today)],
+    "time": [current_time],
+    "temperature_2m": [temp_c],
+    "temp_f": [temp_f]  
+})
+
+log_file = "daily_log.csv"
+log_df.to_csv(
+    log_file,
+    mode="a",
+    header=not os.path.isfile(log_file),
+    index=False
+)
+
+print(f"Logged current temperature: {current_temp} degrees C at {current_time}")
 # Results
 print(f"Weather analysis for {LOCATION_NAME}")
 print("=" * 40)
